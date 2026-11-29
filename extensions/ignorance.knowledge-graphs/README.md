@@ -1,6 +1,6 @@
 # Ignorance Knowledge Graphs
 
-A side-panel graph of the notes in your workspace folder. Notes are nodes; `[[wiki]]` links, Markdown links and front-matter `parent:` / `up:` are edges. Everything is computed locally and no network access is requested. (The UI is in Simplified Chinese.)
+A side-panel graph of the notes in your workspace folder. Notes are nodes; `[[wiki]]` links, Markdown links and front-matter `parent:` / `up:` are edges. The graph is computed on your device and the local index may retain unsaved text. Optional model suggestions are off by default. When enabled and requested, they send excerpts and note metadata, or broken-link details, to your configured model. See below for what is sent. (The UI is in Simplified Chinese.)
 
 用于 Typora 2.0 的工作区双链关系图。打开文件夹后建立索引，在侧栏「图谱」视图里查看当前笔记的局部图或整个工作区的全局图。
 
@@ -10,11 +10,18 @@ A side-panel graph of the notes in your workspace folder. Notes are nodes; `[[wi
 - 左侧目录树顶部的色条按目录显示笔记占比，点色条或目录前的色块只看这个目录，再点一次恢复。
 - 笔记超过 60 篇时，孤立笔记不画在图上，收在画布左下角的「孤立 · N」胶囊里，点开后按名称列出。
 - 图谱画布获得焦点后，方向键选中相邻方向最近的笔记，Esc 取消选择；全屏按钮或 Esc 进出全屏。
-- 图谱计算全部在本机完成，不访问网络。
+## 本地索引与缓存
+
+图谱在本机生成。索引保存在扩展专用存储中，包括笔记路径、标签、标题和用于检索的正文。为实时更新图谱，索引也可能保存当前笔记尚未保存的文本。关闭「图谱模型整理」不会停止本地索引，也不会清除已有缓存。「发送正文字数上限」只限制发给模型的正文节选，不限制本地索引保存的正文。
 
 ## 模型整理建议
 
-默认关闭。在扩展设置里打开「图谱模型整理」后，点击详情里的「整理建议」，会把当前笔记的节选（默认最多 3000 字）和候选笔记路径发给「智能」设置里选定的模型，返回摘要、标签和可能关联的笔记。扩展不保存也不读取 API 密钥，结果只显示，不写回笔记。
+默认关闭。打开「图谱模型整理」后，只有点击图谱详情里的「整理建议」才会调用 Typora「智能」设置中选定的模型。使用远程模型时，以下内容会发送给对应的模型服务：
+
+- **笔记整理：**所选笔记的工作区相对路径、标题、标签、最多 8 个小节标题和正文节选（默认上限 3,000，可能包含未保存的文本），以及最多 40 篇候选笔记的相对路径和每篇最多 4 个标签。不会发送候选笔记的正文。
+- **断链建议：**断链文字、最多 5 篇引用该链接的笔记的相对路径，以及最多 20 篇候选笔记的相对路径和每篇最多 4 个标签。不发送笔记正文。
+
+扩展不读取或保存模型 API 密钥。建议不会自动写回 Markdown 文件；最近的结果会暂存在扩展存储中，供界面显示。
 
 ## 权限
 
@@ -24,7 +31,7 @@ A side-panel graph of the notes in your workspace folder. Notes are nodes; `[[wi
 | `document: read` | 读取当前文档的路径和未保存内容，让当前笔记的图保持最新 |
 | `ai` | 仅在打开「图谱模型整理」并点击「整理建议」时调用「智能」里已选的模型 |
 
-没有 `network`、`process`、`clipboard`。索引缓存在扩展专用存储中。
+扩展未声明 `network`、`process` 或 `clipboard` 权限。向远程模型发送的数据由 Typora 的 `ai` 功能传输。
 
 升级时如果清单新增了权限，Typora 会在 设置 ▸ 扩展 里把本扩展标为「需要你的授权」，点「查看权限…」确认后图谱视图才会出现在「视图」菜单里。
 
