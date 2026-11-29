@@ -1,7 +1,7 @@
 {
   "id": "ignorance.knowledge-graphs",
   "name": "Ignorance Knowledge Graphs",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "工作区笔记的双链关系图：节点、链接、层级、任务和模型整理建议。",
   "author": "Ignorance",
   "repository": "https://github.com/ignorance-shiyao/ignorance-for-typora",
@@ -58,7 +58,7 @@
           "type": "boolean",
           "title": "图谱模型整理",
           "default": false,
-          "description": "点击图谱详情里的整理建议时，把当前笔记节选和候选笔记路径发给「智能」设置里选的模型。"
+          "description": "开启后，点击图谱详情里的「整理建议」会把所选笔记的正文节选（可能含未保存的文本）、路径、标题、标签和小节标题，以及候选笔记的路径和部分标签发给「智能」设置中选定的模型。断链建议会发送链接文字、引用它的笔记路径及候选笔记的路径和部分标签，不发送正文。"
         },
         "graphAiMaxChars": {
           "type": "number",
