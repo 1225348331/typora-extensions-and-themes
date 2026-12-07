@@ -1,0 +1,493 @@
+/* The Git tab: repository summary, actions, and the Staged / Unstaged lists,
+   laid out like Otty's Git tab. Colours follow the editor's theme. */
+
+:root {
+  --git-added: #2f9e44;
+  --git-modified: #c77c02;
+  --git-deleted: #d6453d;
+  --git-untracked: #8e8e93;
+  --git-hunk: #1c8fb8;
+  --git-muted: color-mix(in srgb, var(--typora-foreground, #222) 55%, transparent);
+  --git-faint: color-mix(in srgb, var(--typora-foreground, #222) 38%, transparent);
+  --git-hover: color-mix(in srgb, var(--typora-foreground, #222) 7%, transparent);
+  --git-pressed: color-mix(in srgb, var(--typora-foreground, #222) 12%, transparent);
+  --git-control: color-mix(in srgb, var(--typora-foreground, #222) 6%, transparent);
+  --git-separator: var(--typora-border, rgba(0, 0, 0, 0.1));
+}
+
+:root[data-theme="dark"] {
+  --git-added: #4cc263;
+  --git-modified: #e5a43a;
+  --git-deleted: #ff6b61;
+  --git-untracked: #98989d;
+  --git-hunk: #4fb6dc;
+}
+
+html,
+body {
+  margin: 0;
+  background: transparent;
+}
+
+body {
+  color: var(--typora-foreground, #222);
+  font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+svg {
+  display: block;
+  flex: none;
+}
+
+/* ── Summary ─────────────────────────────────────────────────────────── */
+
+.summary {
+  padding: 12px 16px 12px;
+}
+
+.branch-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.branch {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.stat {
+  flex: none;
+  font-size: 11px;
+  color: var(--git-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.remote {
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--typora-accent, #0a84ff);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.separator {
+  height: 1px;
+  margin: 0 16px;
+  background: var(--git-separator);
+}
+
+/* ── Toolbar: Commit ▾ ───────────────────────────────────────────────── */
+
+.toolbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px 14px;
+}
+
+.split {
+  display: inline-flex;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--git-control);
+  box-shadow: inset 0 0 0 0.5px var(--git-separator);
+}
+
+.split button {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  padding: 0 10px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+
+.split button:hover:not(:disabled) {
+  background: var(--git-hover);
+}
+
+.split button:active:not(:disabled) {
+  background: var(--git-pressed);
+}
+
+.split button:disabled {
+  opacity: 0.45;
+}
+
+.split .more {
+  padding: 0 5px;
+  border-left: 1px solid var(--git-separator);
+  border-radius: 0 6px 6px 0;
+}
+
+.split .main {
+  border-radius: 6px 0 0 6px;
+}
+
+.busy {
+  font-size: 11px;
+  color: var(--git-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Menu (Commit ▾, branch pickers) ─────────────────────────────────── */
+
+.menu {
+  position: absolute;
+  z-index: 10;
+  top: 40px;
+  left: 16px;
+  min-width: 180px;
+  max-width: calc(100vw - 32px);
+  max-height: 60vh;
+  overflow: auto;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--typora-background, #fff);
+  box-shadow:
+    0 0 0 0.5px var(--git-separator),
+    0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  text-align: left;
+  font-size: 13px;
+}
+
+.menu-item span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-item .note {
+  flex: none;
+  font-size: 11px;
+  color: var(--git-faint);
+}
+
+.menu-item:hover,
+.menu-item:focus-visible {
+  outline: none;
+  background: var(--typora-accent, #0a84ff);
+  color: #fff;
+}
+
+.menu-item:hover .note,
+.menu-item:focus-visible .note {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.menu-separator {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--git-separator);
+}
+
+.menu-title {
+  padding: 4px 10px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--git-muted);
+}
+
+/* ── Commit composer ─────────────────────────────────────────────────── */
+
+.composer {
+  margin: -4px 16px 14px;
+}
+
+.composer textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 58px;
+  max-height: 200px;
+  resize: vertical;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  outline: none;
+  background: var(--git-control);
+  box-shadow: inset 0 0 0 0.5px var(--git-separator);
+  color: inherit;
+  font: 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.composer textarea:focus {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--typora-accent, #0a84ff) 55%, transparent);
+}
+
+.composer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.composer-hint {
+  flex: 1;
+  font-size: 11px;
+  color: var(--git-faint);
+}
+
+.composer-actions button {
+  height: 22px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--git-control);
+  box-shadow: inset 0 0 0 0.5px var(--git-separator);
+  font-size: 12px;
+}
+
+.composer-actions button.primary {
+  background: var(--typora-accent, #0a84ff);
+  box-shadow: none;
+  color: #fff;
+}
+
+.composer-actions button:disabled {
+  opacity: 0.45;
+}
+
+/* ── Sections and rows ───────────────────────────────────────────────── */
+
+.section {
+  padding-bottom: 8px;
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 12px 0 16px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--git-muted);
+}
+
+.section-header span {
+  flex: 1;
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--git-muted);
+}
+
+.icon-button:hover {
+  background: var(--git-hover);
+  color: var(--typora-foreground, #222);
+}
+
+.icon-button:active {
+  background: var(--git-pressed);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 16px;
+  cursor: default;
+}
+
+.row:hover,
+.row.open {
+  background: var(--git-hover);
+}
+
+.letter {
+  flex: none;
+  width: 20px;
+  font: 500 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.letter.staged {
+  color: var(--git-added);
+}
+
+.letter.modified {
+  color: var(--git-modified);
+}
+
+.letter.untracked {
+  color: var(--git-untracked);
+}
+
+.letter.conflict {
+  color: var(--git-deleted);
+}
+
+/* Truncate at the start, like Otty: "…/user/workspace/tabs.md". */
+.path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+  font-size: 12px;
+}
+
+.row.deleted .path {
+  text-decoration: line-through;
+  text-decoration-color: var(--git-faint);
+}
+
+/* Shown on hover, taking room from the path. */
+.row-actions {
+  display: none;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+  margin-right: -4px;
+}
+
+.row:hover .row-actions,
+.row:focus-within .row-actions {
+  display: flex;
+}
+
+.more-rows {
+  padding: 2px 16px 0 36px;
+  font-size: 11px;
+  color: var(--git-faint);
+}
+
+/* ── Diff ────────────────────────────────────────────────────────────── */
+
+.diff {
+  margin: 2px 8px 6px 16px;
+  max-height: 360px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--git-control);
+  box-shadow: inset 0 0 0 0.5px var(--git-separator);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.diff pre {
+  margin: 0;
+  padding: 6px 0;
+  width: max-content;
+  min-width: 100%;
+  box-sizing: border-box;
+  font: 11px/1.45 var(--typora-mono-font, ui-monospace), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  tab-size: 4;
+}
+
+.diff .line {
+  display: block;
+  padding: 0 10px;
+  white-space: pre;
+}
+
+.diff .add {
+  color: var(--git-added);
+  background: color-mix(in srgb, var(--git-added) 10%, transparent);
+}
+
+.diff .del {
+  color: var(--git-deleted);
+  background: color-mix(in srgb, var(--git-deleted) 10%, transparent);
+}
+
+.diff .hunk {
+  color: var(--git-hunk);
+}
+
+.diff .meta {
+  color: var(--git-faint);
+}
+
+.diff-note {
+  padding: 8px 10px;
+  font-size: 11px;
+  color: var(--git-muted);
+}
+
+/* ── Empty states and messages ───────────────────────────────────────── */
+
+.empty {
+  padding: 33vh 16px 0;
+  text-align: center;
+  color: var(--git-muted);
+}
+
+.empty .detail {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--git-faint);
+}
+
+.clean {
+  padding: 20px 16px 36px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--git-muted);
+}
+
+.message {
+  margin: 0 16px 12px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--git-deleted) 12%, transparent);
+  color: var(--typora-foreground, #222);
+  user-select: text;
+  -webkit-user-select: text;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.message.ok {
+  background: color-mix(in srgb, var(--git-added) 12%, transparent);
+}

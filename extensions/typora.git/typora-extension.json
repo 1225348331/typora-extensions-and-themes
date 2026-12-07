@@ -1,0 +1,56 @@
+{
+  "id": "typora.git",
+  "name": "Git",
+  "version": "1.0.0",
+  "engines": { "typora": ">=2.0.0" },
+  "description": "Git for the documents you write: changed files, diffs, staging and commits in the detail panel, and Git commands in the command palette and the Extensions menu.",
+  "author": "Typora Team",
+  "keywords": ["git", "version control", "commit", "diff", "branch", "push", "pull"],
+  "tags": ["Detail View", "Developer", "Productivity"],
+  "permissions": { "process": ["git"] },
+  "contributes": {
+    "detailViews": [
+      {
+        "id": "git",
+        "title": "Git",
+        "icon": "git-branch",
+        "sfSymbol": "arrow.triangle.branch",
+        "entry": "view/index.html",
+        "retainWhenHidden": false
+      }
+    ],
+    "commands": [
+      { "id": "commit", "title": "Commit…", "category": "Git" },
+      { "id": "commitFile", "title": "Commit Current File…", "category": "Git" },
+      { "id": "stageFile", "title": "Stage Current File", "category": "Git" },
+      { "id": "unstageFile", "title": "Unstage Current File", "category": "Git" },
+      { "id": "stageAll", "title": "Stage All Changes", "category": "Git" },
+      { "id": "unstageAll", "title": "Unstage All Changes", "category": "Git" },
+      { "id": "push", "title": "Push", "category": "Git" },
+      { "id": "pull", "title": "Pull", "category": "Git" },
+      { "id": "fetch", "title": "Fetch", "category": "Git" },
+      { "id": "switchBranch", "title": "Switch Branch…", "category": "Git" },
+      { "id": "newBranch", "title": "New Branch…", "category": "Git" },
+      { "id": "merge", "title": "Merge Branch…", "category": "Git" },
+      { "id": "rebase", "title": "Rebase onto Branch…", "category": "Git" }
+    ],
+    "menus": {
+      "extensions": [
+        { "command": "commit", "group": "1_commit" },
+        { "command": "commitFile", "group": "1_commit" },
+        { "command": "stageFile", "group": "2_stage" },
+        { "command": "unstageFile", "group": "2_stage" },
+        { "command": "stageAll", "group": "2_stage" },
+        { "command": "unstageAll", "group": "2_stage" },
+        { "command": "push", "group": "3_remote" },
+        { "command": "pull", "group": "3_remote" },
+        { "command": "fetch", "group": "3_remote" },
+        { "command": "switchBranch", "group": "4_branch" },
+        { "command": "newBranch", "group": "4_branch" },
+        { "command": "merge", "group": "4_branch" },
+        { "command": "rebase", "group": "4_branch" }
+      ]
+    }
+  },
+  "main": "main.js"
+}
