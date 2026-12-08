@@ -5,6 +5,10 @@ const base64 = (data) => {
     s += String.fromCharCode(...data.subarray(i, i + 16384));
   return btoa(s);
 };
+// files/upload takes at most 150 MB; larger files go through an upload
+// session in chunks (a multiple of 4 MB, as Dropbox asks).
+const UPLOAD_LIMIT = 150 * 1024 * 1024;
+const CHUNK = 64 * 1024 * 1024;
 typora.sync.registerProvider("dropbox", async (request) => {
   const { op, root, path = "", accessToken, data, version } = request;
   const target = root.replace(/\/$/, "") + (path ? "/" + path : "") || "";
@@ -20,7 +24,7 @@ typora.sync.registerProvider("dropbox", async (request) => {
       );
       if (content !== null) {
         headers["Content-Type"] = "application/octet-stream";
-        body = bytes(content);
+        body = typeof content === "string" ? bytes(content) : content;
       }
     } else {
       headers["Content-Type"] = "application/json";
@@ -32,7 +36,7 @@ typora.sync.registerProvider("dropbox", async (request) => {
       body,
     });
     if (!response.ok) {
-      const error = await response.json();
+      const error = await response.json().catch(() => ({}));
       throw {
         status: response.status,
         message: error.error_summary ?? "Dropbox request failed",
@@ -99,22 +103,39 @@ typora.sync.registerProvider("dropbox", async (request) => {
     }
     if (op === "read")
       return await call("files/download", { path: target }, null);
-    if (op === "write")
+    if (op === "write") {
+      const commit = {
+        path: target,
+        mode: version ? { ".tag": "update", update: version } : { ".tag": "add" },
+        autorename: false,
+        strict_conflict: true,
+        mute: true,
+      };
+      const content = bytes(data);
+      if (content.length <= UPLOAD_LIMIT)
+        return (await call("files/upload", commit, content)).rev;
+      // The commit's mode is checked at finish, so a session keeps the same
+      // conditional write as a single upload.
+      const { session_id } = await call(
+        "files/upload_session/start",
+        { close: false },
+        content.subarray(0, CHUNK),
+      );
+      let offset = CHUNK;
+      for (; content.length - offset > CHUNK; offset += CHUNK)
+        await call(
+          "files/upload_session/append_v2",
+          { cursor: { session_id, offset }, close: false },
+          content.subarray(offset, offset + CHUNK),
+        );
       return (
         await call(
-          "files/upload",
-          {
-            path: target,
-            mode: version
-              ? { ".tag": "update", update: version }
-              : { ".tag": "add" },
-            autorename: false,
-            strict_conflict: true,
-            mute: true,
-          },
-          data,
+          "files/upload_session/finish",
+          { cursor: { session_id, offset }, commit },
+          content.subarray(offset),
         )
       ).rev;
+    }
     if (op === "remove") {
       await call("files/delete_v2", { path: target, parent_rev: version });
       return null;
