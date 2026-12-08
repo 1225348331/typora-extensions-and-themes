@@ -1,14 +1,14 @@
 {
   "id": "typora.sync-dropbox",
   "name": "Dropbox Sync",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "tags": ["Data Sync"],
   "unlisted": true,
   "description": "Sync folders with Dropbox using Typora's per-file sync engine.",
   "author": "Typora Team",
   "main": "main.js",
   "permissions": {
-    "network": ["https://api.dropboxapi.com", "https://content.dropboxapi.com"]
+    "network": ["https://api.dropboxapi.com", "https://content.dropboxapi.com", "https://notify.dropboxapi.com"]
   },
   "contributes": {
     "syncProviders": [
@@ -18,7 +18,9 @@
         "authorizeUrl": "https://www.dropbox.com/oauth2/authorize",
         "tokenUrl": "https://api.dropboxapi.com/oauth2/token",
         "scope": "files.metadata.read files.content.read files.content.write account_info.read",
-        "extra": { "token_access_type": "offline" }
+        "extra": { "token_access_type": "offline" },
+        "changes": true,
+        "waitForChanges": true
       }
     ]
   }

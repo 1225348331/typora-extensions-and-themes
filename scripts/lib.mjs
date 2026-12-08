@@ -628,6 +628,9 @@ export function checkManifest(raw, dir, folderId) {
       if (typeof provider.id !== "string" || !LOCAL_ID.test(provider.id) || syncIds.has(provider.id)) errors.push(`${where} needs a unique local id.`);
       syncIds.add(provider.id);
       for (const key of ["title", "scope", "authorizeUrl", "tokenUrl"]) if (!nonEmpty(provider[key])) errors.push(`${where} needs ${key}.`);
+      for (const flag of ["changes", "waitForChanges"])
+        if (provider[flag] !== undefined && typeof provider[flag] !== "boolean") errors.push(`${where}.${flag} must be a boolean.`);
+      if (provider.waitForChanges === true && provider.changes !== true) errors.push(`${where}.waitForChanges needs changes.`);
       if (raw.main === undefined) errors.push(`${where} needs main (typora.sync.registerProvider).`);
     });
     const publishIds = new Set();

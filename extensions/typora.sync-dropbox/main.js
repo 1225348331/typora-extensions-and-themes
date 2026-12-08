@@ -1,19 +1,13 @@
-const bytes = (data) => Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-const base64 = (data) => {
-  let s = "";
-  for (let i = 0; i < data.length; i += 16384)
-    s += String.fromCharCode(...data.subarray(i, i + 16384));
-  return btoa(s);
-};
-// files/upload takes at most 150 MB; larger files go through an upload
-// session in chunks (a multiple of 4 MB, as Dropbox asks).
-const UPLOAD_LIMIT = 150 * 1024 * 1024;
-const CHUNK = 64 * 1024 * 1024;
+// files/upload takes up to 150 MB; larger files go through an upload session
+// in chunks (a multiple of 4 MB). File bodies stream between Dropbox and disk
+// through the host: `file.slice()` and `saveTo`.
+const CHUNK = 128 * 1024 * 1024;
+const TIMEOUT = 120_000;
 typora.sync.registerProvider("dropbox", async (request) => {
-  const { op, root, path = "", accessToken, data, version } = request;
+  const { op, root, path = "", accessToken, file, version } = request;
   const target = root.replace(/\/$/, "") + (path ? "/" + path : "") || "";
-  async function call(method, args, content) {
-    const headers = { Authorization: `Bearer ${accessToken}` };
+  async function call(method, args, content, extra = {}, init = {}) {
+    const headers = { Authorization: `Bearer ${accessToken}`, ...extra };
     let body,
       host = "https://api.dropboxapi.com/2/";
     if (content !== undefined) {
@@ -24,7 +18,7 @@ typora.sync.registerProvider("dropbox", async (request) => {
       );
       if (content !== null) {
         headers["Content-Type"] = "application/octet-stream";
-        body = typeof content === "string" ? bytes(content) : content;
+        body = content;
       }
     } else {
       headers["Content-Type"] = "application/json";
@@ -34,6 +28,8 @@ typora.sync.registerProvider("dropbox", async (request) => {
       method: "POST",
       headers,
       body,
+      timeoutMs: TIMEOUT,
+      ...init,
     });
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
@@ -43,12 +39,19 @@ typora.sync.registerProvider("dropbox", async (request) => {
         retryAfter: Number(response.headers.get("retry-after") || 0) * 1000,
       };
     }
-    if (method === "files/download")
-      return {
-        data: base64(new Uint8Array(await response.arrayBuffer())),
-        version: JSON.parse(response.headers.get("dropbox-api-result")).rev,
-      };
+    if (method === "files/download") return response;
     return response.json();
+  }
+  /** Stored by the host; a partial download resumes while the revision holds. */
+  async function download() {
+    const response = await call("files/download", { path: target }, null, {}, {
+      saveTo: { key: target.toLowerCase(), validatorHeader: "dropbox-api-result" },
+    });
+    if (!response.file) throw { status: 502, message: "Dropbox download was not stored" };
+    return {
+      file: response.file,
+      version: JSON.parse(response.headers.get("dropbox-api-result")).rev,
+    };
   }
   const metadata = async () => {
     try {
@@ -66,6 +69,65 @@ typora.sync.registerProvider("dropbox", async (request) => {
       if (!folder || folder[".tag"] !== "folder")
         throw { status: 400, message: "Select an existing Dropbox folder" };
       return user.account_id + ":" + folder.id;
+    }
+    if (op === "wait") {
+      // Long poll: no access token, only the cursor. Dropbox adds up to 90 s
+      // of jitter to `timeout`, which must stay inside net.fetch's 120 s.
+      const response = await typora.net.fetch(
+        "https://notify.dropboxapi.com/2/files/list_folder/longpoll",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cursor: request.cursor, timeout: 25 }),
+          timeoutMs: TIMEOUT,
+        },
+      );
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw {
+          status: response.status,
+          message: error.error_summary ?? "Dropbox long poll failed",
+          retryAfter: Number(response.headers.get("retry-after") || 0) * 1000,
+        };
+      }
+      const result = await response.json();
+      return { changed: result.changes === true, backoff: (result.backoff ?? 0) * 1000 };
+    }
+    if (op === "changes") {
+      // A recursive cursor over the root; deletions included.
+      const latest = async () =>
+        (
+          await call("files/list_folder/get_latest_cursor", {
+            path: root.replace(/\/$/, ""),
+            recursive: true,
+            include_deleted: true,
+          })
+        ).cursor;
+      if (!request.cursor) return { cursor: await latest(), changes: [] };
+      const prefix = root.replace(/\/$/, "").toLowerCase() + "/";
+      const changes = [];
+      let page;
+      try {
+        page = await call("files/list_folder/continue", { cursor: request.cursor });
+      } catch (e) {
+        // An expired cursor: the host rescans and starts a new one.
+        if (e.status === 409 && e.message.startsWith("reset"))
+          return { cursor: await latest(), changes: null };
+        throw e;
+      }
+      while (true) {
+        for (const entry of page.entries) {
+          const lower = entry.path_lower ?? "";
+          if (!lower.startsWith(prefix)) continue; // the root itself
+          const display = entry.path_display ?? lower;
+          changes.push({
+            path: display.slice(prefix.length),
+            directory: entry[".tag"] === "folder",
+          });
+        }
+        if (!page.has_more) return { cursor: page.cursor, changes };
+        page = await call("files/list_folder/continue", { cursor: page.cursor });
+      }
     }
     if (op === "stat") {
       if (!target) return {path, id: "root", directory: true, version: ""};
@@ -101,8 +163,7 @@ typora.sync.registerProvider("dropbox", async (request) => {
         });
       }
     }
-    if (op === "read")
-      return await call("files/download", { path: target }, null);
+    if (op === "read") return await download();
     if (op === "write") {
       const commit = {
         path: target,
@@ -111,28 +172,27 @@ typora.sync.registerProvider("dropbox", async (request) => {
         strict_conflict: true,
         mute: true,
       };
-      const content = bytes(data);
-      if (content.length <= UPLOAD_LIMIT)
-        return (await call("files/upload", commit, content)).rev;
+      if (file.size <= CHUNK)
+        return (await call("files/upload", commit, file.slice())).rev;
       // The commit's mode is checked at finish, so a session keeps the same
       // conditional write as a single upload.
       const { session_id } = await call(
         "files/upload_session/start",
         { close: false },
-        content.subarray(0, CHUNK),
+        file.slice(0, CHUNK),
       );
       let offset = CHUNK;
-      for (; content.length - offset > CHUNK; offset += CHUNK)
+      for (; file.size - offset > CHUNK; offset += CHUNK)
         await call(
           "files/upload_session/append_v2",
           { cursor: { session_id, offset }, close: false },
-          content.subarray(offset, offset + CHUNK),
+          file.slice(offset, offset + CHUNK),
         );
       return (
         await call(
           "files/upload_session/finish",
           { cursor: { session_id, offset }, commit },
-          content.subarray(offset),
+          file.slice(offset),
         )
       ).rev;
     }

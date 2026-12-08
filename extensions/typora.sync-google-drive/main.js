@@ -1,19 +1,12 @@
-const base64 = (data) => {
-  let s = "";
-  for (let i = 0; i < data.length; i += 16384)
-    s += String.fromCharCode(...data.subarray(i, i + 16384));
-  return btoa(s);
-};
-const bytes = (data) => Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
 const folderMime = "application/vnd.google-apps.folder";
 const api = "https://www.googleapis.com/drive/v3/files";
 const uploads = "https://www.googleapis.com/upload/drive/v3/files";
 const fields = "id,name,mimeType,version,parents,sha256Checksum";
-// Media and multipart uploads are meant for files up to 5 MB; larger ones
-// use a resumable session, sent in a single PUT.
+// Media uploads are meant for files up to 5 MB; larger ones, and every new
+// file (its name goes with it), use a resumable session. File bodies stream
+// between Drive and disk through the host: `file.slice()` and `saveTo`.
 const SIMPLE_UPLOAD_LIMIT = 5 * 1024 * 1024;
-const hex = (buffer) =>
-  Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, "0")).join("");
+const TIMEOUT = 120_000;
 /**
  * Path → { id, mimeType, parent } learned from listings. A worker serves one
  * sync pass, so this only saves re-walking the tree within a pass. Every
@@ -82,15 +75,18 @@ typora.sync.registerProvider("google-drive", async (request) => {
     }
   }
 });
-async function run({ op, root, path = "", data, version, accessToken }) {
+async function run({ op, root, path = "", file: upload, version, cursor, accessToken }) {
   const key = (relative) => root + "\n" + relative;
-  async function request(url, method = "GET", headers = {}, body) {
+  /** `accept`: non-2xx statuses that are answers, not failures. */
+  async function request(url, method = "GET", headers = {}, body, accept = [], init = {}) {
     const result = await typora.net.fetch(url, {
       method,
       headers: { Authorization: `Bearer ${accessToken}`, ...headers },
       body,
+      timeoutMs: TIMEOUT,
+      ...init,
     });
-    if (!result.ok) {
+    if (!result.ok && !accept.includes(result.status)) {
       const detail = await result
         .json()
         .then((body) => body?.error ?? {})
@@ -182,75 +178,146 @@ async function run({ op, root, path = "", data, version, accessToken }) {
       };
     return etag;
   }
-  /** Uploads `content`, creating a file under `parent` when `id` is null. */
-  async function upload(id, parent, name, content, etag) {
+  /** Uploads the sync file, creating it under `parent` when `id` is null. */
+  async function send(id, parent, name, file, etag) {
     const query = "&fields=" + fields;
     const conditional = etag ? { "If-Match": etag } : {};
-    if (content.length > SIMPLE_UPLOAD_LIMIT) {
-      const session = await request(
-        id
-          ? uploads + "/" + encodeURIComponent(id) + "?uploadType=resumable" + query
-          : uploads + "?uploadType=resumable" + query,
-        id ? "PATCH" : "POST",
-        {
-          ...conditional,
-          "Content-Type": "application/json; charset=UTF-8",
-          "X-Upload-Content-Type": "application/octet-stream",
-          "X-Upload-Content-Length": String(content.length),
-        },
-        JSON.stringify(id ? {} : { name, parents: [parent] }),
-      );
-      const location = session.headers.get("location");
-      if (!location?.startsWith(uploads))
-        throw { status: 500, message: "Google Drive returned no upload session" };
-      return (await request(location, "PUT", { "Content-Type": "application/octet-stream" }, content)).json();
-    }
-    if (id)
+    if (id && file.size <= SIMPLE_UPLOAD_LIMIT)
       return (
         await request(
           uploads + "/" + encodeURIComponent(id) + "?uploadType=media" + query,
           "PATCH",
           { ...conditional, "Content-Type": "application/octet-stream" },
-          content,
+          file.slice(),
         )
       ).json();
-    const boundary = "typora_" + crypto.randomUUID();
-    const header = new TextEncoder().encode(
-      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [parent] })}\r\n--${boundary}\r\nContent-Type: application/octet-stream\r\n\r\n`,
+    const session = await request(
+      id
+        ? uploads + "/" + encodeURIComponent(id) + "?uploadType=resumable" + query
+        : uploads + "?uploadType=resumable" + query,
+      id ? "PATCH" : "POST",
+      {
+        ...conditional,
+        "Content-Type": "application/json; charset=UTF-8",
+        "X-Upload-Content-Type": "application/octet-stream",
+        "X-Upload-Content-Length": String(file.size),
+      },
+      JSON.stringify(id ? {} : { name, parents: [parent] }),
     );
-    return (
-      await request(
-        uploads + "?uploadType=multipart" + query,
-        "POST",
-        { "Content-Type": `multipart/related; boundary=${boundary}` },
-        new Blob([header, content, `\r\n--${boundary}--`]),
-      )
-    ).json();
+    const location = session.headers.get("location");
+    if (!location?.startsWith(uploads))
+      throw { status: 500, message: "Google Drive returned no upload session" };
+    // One PUT sends the rest; 308 means Drive kept only part, named by Range.
+    for (let offset = 0; ; ) {
+      const response = await request(
+        location,
+        "PUT",
+        {
+          "Content-Type": "application/octet-stream",
+          "Content-Range": file.size ? `bytes ${offset}-${file.size - 1}/${file.size}` : "bytes */0",
+        },
+        file.slice(offset),
+        [308],
+      );
+      if (response.status !== 308) return response.json();
+      const received = /bytes=0-(\d+)/.exec(response.headers.get("range") ?? "");
+      const next = received ? Number(received[1]) + 1 : 0;
+      if (next <= offset)
+        throw { status: 502, message: "Google Drive did not accept the upload" };
+      offset = next;
+    }
   }
   /**
-   * The version our bytes landed as. A different checksum means another
-   * writer got in after us; without one, compare the stored bytes instead.
+   * The version our bytes landed as. A checksum other than the host's hash of
+   * the file means another writer got in after us; without one, download the
+   * stored file and compare its hash instead.
    */
-  async function landed(result, content) {
-    const digest = hex(await crypto.subtle.digest("SHA-256", content));
+  async function landed(result, file) {
     let meta = result;
     if (!meta.sha256Checksum || !meta.version)
       meta = (await metadata({ id: result.id })).meta;
     if (meta.sha256Checksum) {
-      if (meta.sha256Checksum !== digest)
+      if (meta.sha256Checksum !== file.hash)
         throw { status: 412, message: "Remote changed after upload" };
       return meta.version;
     }
-    const stored = await request(api + "/" + encodeURIComponent(result.id) + "?alt=media");
+    const stored = await request(
+      api + "/" + encodeURIComponent(result.id) + "?alt=media",
+      "GET", {}, undefined, [], { saveTo: { key: "" } },
+    );
     const after = (await metadata({ id: result.id })).meta;
-    if (
-      after.version !== meta.version ||
-      hex(await crypto.subtle.digest("SHA-256", await stored.arrayBuffer())) !== digest
-    )
+    if (after.version !== meta.version || stored.file?.hash !== file.hash)
       throw { status: 412, message: "Remote changed after upload" };
     return meta.version;
   }
 
+  if (op === "changes") {
+    const changesApi = "https://www.googleapis.com/drive/v3/changes";
+    const latest = async () =>
+      (await (await request(changesApi + "/startPageToken")).json()).startPageToken;
+    if (!cursor) return { cursor: await latest(), changes: [] };
+    // The feed covers the whole Drive: keep what sits under the root, found
+    // by walking parents (cached for this call).
+    const folders = new Map([[root, ""]]);
+    async function under(id) {
+      if (folders.has(id)) return folders.get(id);
+      let meta = null;
+      try {
+        meta = await (
+          await request(api + "/" + encodeURIComponent(id) + "?fields=id,name,parents,trashed")
+        ).json();
+      } catch (e) {
+        // Only "not found" means "not ours"; anything else must not let the
+        // cursor move past a change we could not place.
+        if (e?.status !== 404) throw e;
+      }
+      const above =
+        meta && !meta.trashed && meta.parents?.length === 1 ? await under(meta.parents[0]) : null;
+      const found = above === null ? null : [above, meta.name].filter(Boolean).join("/");
+      folders.set(id, found);
+      return found;
+    }
+    const changes = [];
+    let pageToken = cursor;
+    while (true) {
+      let page;
+      try {
+        page = await (
+          await request(
+            changesApi +
+              "?" +
+              new URLSearchParams({
+                pageToken,
+                pageSize: "1000",
+                includeRemoved: "true",
+                spaces: "drive",
+                fields:
+                  "nextPageToken,newStartPageToken,changes(fileId,removed,file(name,mimeType,parents,trashed))",
+              }),
+          )
+        ).json();
+      } catch (e) {
+        // A token Drive no longer accepts: rescan from a new one.
+        if (e?.status === 400 || e?.status === 404) return { cursor: await latest(), changes: null };
+        throw e;
+      }
+      for (const change of page.changes ?? []) {
+        if (change.fileId === root) continue;
+        // Deleted for good, or no longer visible: where it was is unknown,
+        // so only a rescan can tell whether it was ours.
+        if (change.removed || !change.file) return { cursor: await latest(), changes: null };
+        const parents = change.file.parents ?? [];
+        const parent = parents.length === 1 ? await under(parents[0]) : null;
+        if (parent === null) continue;
+        changes.push({
+          path: [parent, change.file.name].filter(Boolean).join("/"),
+          directory: change.file.mimeType === folderMime,
+        });
+      }
+      if (page.newStartPageToken) return { cursor: page.newStartPageToken, changes };
+      pageToken = page.nextPageToken;
+    }
+  }
   if (op === "identify") {
     const { meta } = await metadata({ id: root });
     if (meta.mimeType !== folderMime)
@@ -295,16 +362,19 @@ async function run({ op, root, path = "", data, version, accessToken }) {
         message:
           "Google Drive omitted ETag; safe conditional sync is unavailable",
       };
+    // Stored by the host; a partial download resumes under this version only.
     const body = await request(
       api + "/" + encodeURIComponent(file.id) + "?alt=media",
       "GET",
       { "If-Match": before.etag },
+      undefined,
+      [],
+      { saveTo: { key: file.id + "\n" + before.meta.version, validatorHeader: "etag" } },
     );
-    const content = base64(new Uint8Array(await body.arrayBuffer()));
     const after = await metadata(file);
-    if (before.meta.version !== after.meta.version)
+    if (before.meta.version !== after.meta.version || !body.file)
       throw { status: 412, message: "Remote changed during download" };
-    return { data: content, version: before.meta.version };
+    return { file: body.file, version: before.meta.version };
   }
   if (op === "mkdir" && file?.mimeType === folderMime) return null;
   if (op === "remove") {
@@ -319,8 +389,7 @@ async function run({ op, root, path = "", data, version, accessToken }) {
   if (op === "write" && version) {
     if (!file) throw { status: 412, message: "File removed" };
     const etag = await current(file, version);
-    const content = bytes(data);
-    return await landed(await upload(file.id, null, null, content, etag), content);
+    return await landed(await send(file.id, null, null, upload, etag), upload);
   }
   if (file) throw { status: 409, message: "File already exists" };
   const parts = path.split("/"),
@@ -328,7 +397,7 @@ async function run({ op, root, path = "", data, version, accessToken }) {
     parentPath = parts.join("/"),
     parent = await locate(parentPath);
   if (!parent) throw { status: 404, message: "Parent folder missing" };
-  let created, content;
+  let created;
   if (op === "mkdir")
     created = await (
       await request(
@@ -343,10 +412,9 @@ async function run({ op, root, path = "", data, version, accessToken }) {
       )
     ).json();
   else if (op === "write") {
-    content = bytes(data);
-    created = await upload(null, parent.id, name, content, null);
+    created = await send(null, parent.id, name, upload, null);
   } else throw { status: 400, message: "Unknown operation" };
   // Drive allows duplicate names: detect concurrent creates and preserve both, never pick a winner.
   await list(parent.id, parentPath);
-  return op === "mkdir" ? null : await landed(created, content);
+  return op === "mkdir" ? null : await landed(created, upload);
 }

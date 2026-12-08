@@ -1,7 +1,7 @@
 {
   "id": "typora.sync-google-drive",
   "name": "Google Drive Sync",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "tags": ["Data Sync"],
   "unlisted": true,
   "description": "Sync folders with Google Drive using Typora's per-file sync engine.",
@@ -16,7 +16,8 @@
         "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth",
         "tokenUrl": "https://oauth2.googleapis.com/token",
         "scope": "https://www.googleapis.com/auth/drive",
-        "extra": { "access_type": "offline", "prompt": "consent" }
+        "extra": { "access_type": "offline", "prompt": "consent" },
+        "changes": true
       }
     ]
   }

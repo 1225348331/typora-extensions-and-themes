@@ -19,6 +19,19 @@ test("unlisted must be a boolean and Data Sync is a valid tag", () => {
   }
 });
 
+test("a sync provider's changes flag must be a boolean", () => {
+  for (const id of ["typora.sync-dropbox", "typora.sync-google-drive"]) {
+    const manifest = readManifest(id);
+    assert.equal(manifest.contributes.syncProviders[0].changes, true);
+    assert.deepEqual(checkManifest(manifest, join(EXTENSIONS_DIR, id), id).errors, []);
+    const withFlag = (changes) => ({ ...manifest, contributes: { ...manifest.contributes, syncProviders: [{ ...manifest.contributes.syncProviders[0], changes }] } });
+    assert.ok(checkManifest(withFlag("yes"), join(EXTENSIONS_DIR, id), id).errors.includes("contributes.syncProviders[0].changes must be a boolean."));
+    const waiting = (changes) => ({ ...manifest, contributes: { ...manifest.contributes, syncProviders: [{ ...manifest.contributes.syncProviders[0], changes, waitForChanges: true }] } });
+    assert.deepEqual(checkManifest(waiting(true), join(EXTENSIONS_DIR, id), id).errors, []);
+    assert.ok(checkManifest(waiting(false), join(EXTENSIONS_DIR, id), id).errors.includes("contributes.syncProviders[0].waitForChanges needs changes."));
+  }
+});
+
 test("built store hides development extensions while preserving direct pages and packages", () => {
   execFileSync(process.execPath, ["scripts/build.mjs"], { cwd: ROOT, stdio: "pipe" });
   const read = (path) => readFileSync(join(ROOT, "dist", "extensions", path), "utf8");
