@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { ROOT, checkSuggestions } from "../scripts/lib.mjs";
+import { ROOT, checkSuggestions, readManifest } from "../scripts/lib.mjs";
 
 const list = () => JSON.parse(readFileSync(join(ROOT, "suggestions.json"), "utf8"));
 
@@ -21,5 +21,9 @@ test("rejects entries that could not work", () => {
   assert.match(errorFor({ terms: ["D2"] }), /lowercase/);
   assert.match(errorFor({ runsPrograms: undefined }), /runsPrograms must be true/);
   assert.match(errorFor({ fence: "mermaid" }), /fence must be/);
-  assert.match(errorFor({ extension: "typora.sync-dropbox", runsPrograms: undefined }), /unlisted/);
+});
+
+test("rejects unlisted extensions", () => {
+  const read = (id) => (id === "typora.d2" ? { ...readManifest(id), unlisted: true } : readManifest(id));
+  assert.match(checkSuggestions(list(), read).join("\n"), /typora\.d2\): unlisted extensions can't be suggested/);
 });

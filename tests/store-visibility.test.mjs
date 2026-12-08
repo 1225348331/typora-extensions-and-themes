@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { ROOT, EXTENSIONS_DIR, checkManifest, readManifest } from "../scripts/lib.mjs";
-import { homePage } from "../scripts/site.mjs";
+import { extensionPage, homePage } from "../scripts/site.mjs";
 
 test("unlisted must be a boolean and Data Sync is a valid tag", () => {
   const id = "typora.sync-dropbox";
@@ -32,31 +32,37 @@ test("a sync provider's changes flag must be a boolean", () => {
   }
 });
 
-test("built store hides development extensions while preserving direct pages and packages", () => {
+test("built store lists the sync providers under Data Sync", () => {
   execFileSync(process.execPath, ["scripts/build.mjs"], { cwd: ROOT, stdio: "pipe" });
   const read = (path) => readFileSync(join(ROOT, "dist", "extensions", path), "utf8");
   const home = read("index.html");
   const sitemap = read("sitemap.xml");
   const catalog = JSON.parse(read("index.json"));
   assert.match(home, /data-tag="data-sync"/);
-  assert.match(home, /class="card" href="\/typora.mermaid\/"/);
-  assert.match(sitemap, /\/typora.mermaid\//);
-  assert.doesNotMatch(read("typora.mermaid/index.html"), /name="robots" content="noindex"/);
   for (const id of ["typora.sync-dropbox", "typora.sync-google-drive"]) {
-    assert.ok(!home.includes(id));
-    assert.ok(!sitemap.includes(id));
+    assert.ok(home.includes(`class="card" href="/${id}/"`));
+    assert.ok(sitemap.includes(`/${id}/`));
     const page = read(`${id}/index.html`);
-    assert.match(page, /name="robots" content="noindex"/);
-    assert.match(page, /Data Sync/);
-    assert.ok(page.includes(`typora://extension/${id}`));
+    assert.doesNotMatch(page, /name="robots" content="noindex"/);
+    assert.match(page, /and search for <strong>/);
     const entry = catalog.extensions.find((entry) => entry.id === id);
-    assert.equal(entry.unlisted, true);
+    assert.equal(entry.unlisted, undefined);
     assert.deepEqual(entry.tags, ["Data Sync"]);
     assert.ok(existsSync(join(ROOT, "dist", "extensions", new URL(entry.download.url).pathname)));
-    // Publishing again (false or omitted) restores the card and search data.
-    for (const unlisted of [false, undefined]) {
-      const html = homePage({ entries: [{ ...entry, unlisted }], assets: {}, origin: "https://extensions.typora.io" });
-      assert.ok(html.includes(`class="card" href="/${id}/"`));
-    }
+  }
+});
+
+test("an unlisted extension keeps its page and package but leaves browsing", () => {
+  const id = "typora.sync-dropbox";
+  const manifest = { ...readManifest(id), unlisted: true };
+  const entry = { ...JSON.parse(readFileSync(join(ROOT, "dist", "extensions", "index.json"), "utf8")).extensions.find((e) => e.id === id), unlisted: true };
+  const origin = "https://extensions.typora.io";
+  assert.ok(!homePage({ entries: [entry], assets: {}, origin }).includes(id));
+  const page = extensionPage({ entry, manifest, files: [], readme: "", assets: {}, origin });
+  assert.match(page, /name="robots" content="noindex"/);
+  assert.ok(page.includes(`typora://extension/${id}`));
+  assert.doesNotMatch(page, /and search for <strong>/);
+  for (const unlisted of [false, undefined]) {
+    assert.ok(homePage({ entries: [{ ...entry, unlisted }], assets: {}, origin }).includes(`class="card" href="/${id}/"`));
   }
 });

@@ -346,7 +346,7 @@ export function compareBytes(a, b) {
  * could not work: an id or fence the store doesn't have, or a `runsPrograms`
  * that disagrees with the manifest, which the app checks without the catalog.
  */
-export function checkSuggestions(raw) {
+export function checkSuggestions(raw, read = readManifest) {
   const errors = [];
   if (!isObject(raw) || raw.schemaVersion !== 1 || !Array.isArray(raw.suggestions)) {
     return ["suggestions.json must be { schemaVersion: 1, suggestions: [...] }."];
@@ -364,7 +364,7 @@ export function checkSuggestions(raw) {
       errors.push(`${where}: not in the store.`);
       continue;
     }
-    const manifest = readManifest(item.extension);
+    const manifest = read(item.extension);
     if (manifest.unlisted === true) errors.push(`${where}: unlisted extensions can't be suggested.`);
     if (item.surface !== "palette" && item.surface !== "slash") errors.push(`${where}: surface must be palette or slash.`);
     const key = `${item.surface}\u0000${item.extension}`;

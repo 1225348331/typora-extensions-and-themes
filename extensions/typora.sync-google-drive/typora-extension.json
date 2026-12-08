@@ -1,9 +1,8 @@
 {
   "id": "typora.sync-google-drive",
   "name": "Google Drive Sync",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "tags": ["Data Sync"],
-  "unlisted": true,
   "description": "Sync folders with Google Drive using Typora's per-file sync engine.",
   "author": "Typora Team",
   "main": "main.js",
