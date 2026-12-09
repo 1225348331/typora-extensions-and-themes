@@ -1,0 +1,12 @@
+{
+  "id": "jiangyuhui.cozy",
+  "name": "cozy",
+  "version": "1.0.0",
+  "description": "A quiet light Markdown workspace with JetBrains Mono, crisp code colors and a clean file tree.",
+  "author": "jiangyuhui",
+  "keywords": ["light", "minimal", "code", "workspace", "chinese"],
+  "tags": ["Theme"],
+  "contributes": {
+    "themes": ["themes/cozy"]
+  }
+}

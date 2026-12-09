@@ -1,0 +1,144 @@
+#:schema https://docs.typora.io/schema/theme-1.json
+
+name = "cozy"
+color-scheme = "light"
+author = "jiangyuhui"
+version = "1.0.0"
+description = "A quiet light Markdown workspace with JetBrains Mono, crisp code colors and a clean file tree."
+css = "theme.css"
+
+[vars]
+body-font = '"JetBrains Mono", "Cozy Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif'
+heading-font = '"JetBrains Mono", "Cozy Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif'
+mono-font = '"JetBrains Mono", "Cozy Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", monospace'
+font-size = "14px"
+line-height = 1.75
+letter-spacing = "0"
+content-width = "840px"
+paragraph-spacing = "12px"
+bg = "#f8fafc"
+text = "#334155"
+heading = "#1e293b"
+muted = "#64748b"
+accent = "#005dcc"
+link = "#005dcc"
+border = "#dbe3ec"
+code-bg = "#f8fafc"
+inline-code-bg = "#e9eef4"
+highlight = "#fff387"
+selection = "#dceafe"
+block-selection = "rgba(0, 93, 204, 0.12)"
+caret = "#1e293b"
+
+[[fonts]]
+family = "JetBrains Mono"
+src = "fonts/JetBrainsMono-Light.ttf"
+weight = 300
+
+[[fonts]]
+family = "JetBrains Mono"
+src = "fonts/JetBrainsMono-Regular.ttf"
+weight = 400
+
+[[fonts]]
+family = "JetBrains Mono"
+src = "fonts/JetBrainsMono-SemiBold.ttf"
+weight = 600
+
+[[fonts]]
+family = "Cozy Sans SC"
+src = "fonts/CozySansSC-Light.woff2"
+weight = 300
+
+[[fonts]]
+family = "Cozy Sans SC"
+src = "fonts/CozySansSC-Regular.woff2"
+weight = 400
+
+[[fonts]]
+family = "Cozy Sans SC"
+src = "fonts/CozySansSC-SemiBold.woff2"
+weight = 600
+
+[elements.headings]
+weight = 600
+letter-spacing = "0"
+line-height = 1.4
+
+[elements.h1]
+size = "2em"
+margin = ["0", "1.14em"]
+
+[elements.h2]
+size = "1.43em"
+margin = ["2.29em", "0.86em"]
+
+[elements.h3]
+size = "1.21em"
+margin = ["1.71em", "0.86em"]
+
+[elements.h4]
+size = "1.14em"
+margin = ["1.57em", "0.71em"]
+
+[elements.h5]
+size = "1.07em"
+margin = ["1.43em", "0.57em"]
+
+[elements.h6]
+size = "1em"
+margin = ["1.29em", "0.57em"]
+
+[elements.strong]
+color = "$heading"
+
+[elements.link]
+underline = "hover"
+
+[elements.list]
+marker-color = "$muted"
+
+[elements.inline-code]
+color = "#9a6700"
+border = "transparent"
+radius = "4px"
+
+[elements.blockquote]
+style = "bar"
+bar-width = "2px"
+bar-color = "#cbd5e1"
+bg = "#f1f5f9"
+color = "$text"
+indent = "16px"
+
+[elements.code-block]
+style = "outline"
+border = "$border"
+radius = "10px"
+font-size = "1em"
+
+[elements.table]
+style = "grid"
+border = "$border"
+header-bg = "#f1f5f9"
+
+[elements.hr]
+color = "$border"
+
+[chrome]
+sidebar-bg = "#f1f5f9"
+page-bg = "#f8fafc"
+text = "#334155"
+text-muted = "#64748b"
+divider = "#dbe3ec"
+border = "#dbe3ec"
+hover-bg = "#e9eef4"
+panel-bg = "#f8fafc"
+panel-border = "#dbe3ec"
+tree-fg = "#64748b"
+tree-dir-fg = "#334155"
+tree-selected-bg = "#005dff"
+tree-selected-fg = "#ffffff"
+
+[syntax]
+light = "cozy-code.json"

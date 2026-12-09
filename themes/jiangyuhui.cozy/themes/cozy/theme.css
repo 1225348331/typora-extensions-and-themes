@@ -1,0 +1,57 @@
+/* cozy theme — Markdown Workspace */
+
+.ty-document h2,
+.typora-export h2 {
+  border-top: 1px solid var(--color-border);
+}
+
+.ty-document pre[lang],
+.typora-export pre[lang] {
+  position: relative;
+  padding-top: 44px;
+  box-shadow: 0 4px 16px rgba(51, 65, 85, 0.035);
+}
+
+.ty-document pre[lang]::before,
+.typora-export pre[lang]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 44px;
+  border-bottom: 1px solid var(--color-border);
+  background: #f1f5f9 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 11'%3E%3Ccircle cx='5.5' cy='5.5' r='5.5' fill='%23ff5f57'/%3E%3Ccircle cx='24.5' cy='5.5' r='5.5' fill='%23febc2e'/%3E%3Ccircle cx='43.5' cy='5.5' r='5.5' fill='%2328c840'/%3E%3C/svg%3E") 16px center / 54px 11px no-repeat;
+  pointer-events: none;
+}
+
+.ty-document pre[lang]::after,
+.typora-export pre[lang]::after {
+  content: attr(lang);
+  position: absolute;
+  top: 0;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  color: var(--color-muted);
+  font-family: var(--ty-mono-font);
+  font-size: 12px;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.ty-document .md-task-list-control,
+.typora-export .md-task-list-control {
+  border-radius: 4px;
+}
+
+@media print {
+  .typora-export pre[lang] {
+    padding-top: 0;
+    box-shadow: none;
+  }
+
+  .typora-export pre[lang]::before,
+  .typora-export pre[lang]::after {
+    content: none;
+  }
+}
